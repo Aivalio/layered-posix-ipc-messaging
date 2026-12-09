@@ -20,10 +20,10 @@ Look: POSIX shm (shm_open + mmap MAP_SHARED) + POSIX unnamed semaphores (pshared
 // Message types for IPC - Covered with an enumeration for better type safety and readability
 enum message_type {
     MESSAGE_NONE = 0;     // Process-Local message type, no message
-        MESSAGE_DATA = 1; // User data, hashed by ENC, corrupted by CHAN
-        MESSAGE_ACK;      // Success, not corrupted
-        MESSAGE_NACK;     // Failure, not corrupted
-        MESSAGE_TERM;     // Termination message, not corrupted
+    MESSAGE_DATA = 1; // User data, hashed by ENC, corrupted by CHAN
+    MESSAGE_ACK;      // Success, not corrupted
+    MESSAGE_NACK;     // Failure, not corrupted
+    MESSAGE_TERM;     // Termination message, not corrupted
 }
 
 
