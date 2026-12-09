@@ -1,0 +1,25 @@
+# Build outputs & binaries
+bin/
+build/
+*.o
+*.a
+*.so
+*.out
+
+# Test artifacts
+tests/bin/
+tests/*.o
+
+# Valgrind, core dumps & logs
+valgrind.log
+vgcore.*
+core
+*.log
+
+# Editors & OS files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
