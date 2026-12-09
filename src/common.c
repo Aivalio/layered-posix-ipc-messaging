@@ -37,3 +37,41 @@ unsigned long hash(const char *data, size_t size) {
     }
     return hash;
 }
+
+
+// Channel send/recv
+// Look: Terminate flag is checked after P(empty)/P(full) so that if wake_all is called, the process can exit gracefully without getting stuck in a semaphore wait.
+int chan_send(Channel *c, IPCShared *ipc, const Message *message) {
+
+    P(&c->empty); // Wait for an empty slot in the channel
+
+    if (ipc->terminate) { // Check if termination is requested
+        V(&c->empty); // Release the empty slot semaphore
+        return -1; // Indicate termination
+    }
+
+    P()(&c->sem_mutex); // Lock the channel for exclusive access
+    c->message_slot = *message; // Copy the message into the channel's message slot
+    V(&c->sem_mutex); // Unlock the channel
+
+    V(&c->sem_full); // Signal that a new message is available in the channel
+    return 0;
+}
+
+
+int chan_recv(Channel *c, IPCShared *ipc, Message *message) {
+
+    P(&c->sem_full); // Wait for a filled slot in the channel
+
+    if (ipc->terminate) { // Check if termination is requested
+        V(&c->sem_full); // Release the full slot semaphore
+        return -1; // Indicate termination
+    }
+
+    P(&c->sem_mutex); // Lock the channel for exclusive access
+    *message = c->message_slot; // Copy the message from the channel's message slot
+    V(&c->sem_mutex); // Unlock the channel
+
+    V(&c->sem_empty); // Signal that an empty slot is now available in the channel
+    return 0;
+}

@@ -38,9 +38,9 @@ typedef struct Message {
 
 // Channel struct - Represents the communication channel between processes
 typedef struct Channel {
-    sem_t empty; // Semaphore to indicate empty slots in the channel
-    sem_t full; // Semaphore to indicate filled slots in the channel
-    sem_t mutex; // Semaphore for mutual exclusion when accessing the channel
+    sem_t sem_empty; // Semaphore to indicate empty slots in the channel
+    sem_t sem_full; // Semaphore to indicate filled slots in the channel
+    sem_t sem_mutex; // Semaphore for mutual exclusion when accessing the channel
     Message message_slot; // Single message slot for the channel
 } Channel;
 
