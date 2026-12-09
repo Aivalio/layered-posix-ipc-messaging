@@ -75,3 +75,24 @@ int chan_recv(Channel *c, IPCShared *ipc, Message *message) {
     V(&c->sem_empty); // Signal that an empty slot is now available in the channel
     return 0;
 }
+
+
+// Function to detach the shared memory segment associated with the IPCShared structure
+void ipc_detach(IPCShared *ipc_shared) {
+    if (ipc_shared && ipc_shared != MAP_FAILED) {
+        munmap(ipc_shared, sizeof(IPCShared)); // Detach the shared memory segment 
+    }
+}
+
+
+// Function to destroy the shared memory segment associated with the IPCShared structure
+void ipc_destroy(IPCShared *ipc_shared) {
+    if (!ipc_shared || ipc_shared == MAP_FAILED) {
+        return; // If the pointer is NULL or invalid, do nothing
+    }
+
+    munmap(ipc_shared, sizeof(IPCShared)); // Detach the shared memory segment
+    if (shm_unlink(SHM_NAME) < 0 && errno != ENOENT) { // Unlink the shared memory segment
+        die("shm_unlink failed"); // If unlinking fails, terminate with an error
+    }
+}
