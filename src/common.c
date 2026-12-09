@@ -26,3 +26,14 @@ void V(sem_t *semaphore) {
         die("sem_post failed");
     }
 }
+
+
+// Hash function that generates a unique name for the shared memory segment based on the provided name
+unsigned long hash(const char *data, size_t size) {
+
+    unsigned long hash = 5381; // Initialize hash value to a prime number
+    for (size_t i = 0; i < size; i++) {
+        hash = ((hash << 5) + hash) + (unsigned char)data[i]; // hash * 33 + c
+    }
+    return hash;
+}
