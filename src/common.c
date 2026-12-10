@@ -162,4 +162,60 @@ static void init_channels(IPCShared * ipc_shared) {
 }
 
 
+// Function to crete a new shared memory segment for IPC and initialize it
+IPCShared* create_ipc_shared() {                                                                                                                                                                                                                                                 
+                                                                                                                                              
+    int fd = shm_open(SHM_NAME, O_CREAT | O_EXCL | O_RDWR, 0600); // Create or open the shared memory object                                  
+    if(fd<0) {                                                                                                                                
+        if(errno == EEXIST) { // If the shared memory object already exists, it indicates a stale run                                         
+            fprintf(stderr,                                                                                                                   
+                    "start: %s already exists (stale run).\n"                                                                                 
+                    "       Remove it with:   rm /dev/shm%s\n"                                                                                
+                    "       then re-run ./start\n",                                                                                           
+                    SHM_NAME, SHM_NAME);                                                                                                      
+            exit(EXIT_FAILURE);                                                                                                               
+        }                                                                                                                                     
+        die("shm_open failed");                                                                                                               
+    }                                                                                                                                         
+        
+    // Define the size of the Shared Memory Segment to match the size of the IPCShared structure
+    if(ftruncate(fd, sizeof(IPCShared)) < 0) {                                                                                                
+        shm_unlink(SHM_NAME); // Unlink the shared memory object if ftruncate fails                                                           
+        die("ftruncate failed");                                                                                                              
+    }                                                                                                                                         
+                                                                                                                                                                                                                                                                                            
+    // Map the shared memory object into the process's address space
+    IPCShared*ipc_shared = mmap(NULL, sizeof(IPCShared), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0); // Map the shared memory object into the                                                                                                                                                                                                                                                                                     
+    if(ipc_shared == MAP_FAILED) {                                                                                                            
+        shm_unlink(SHM_NAME); // Unlink the shared memory object if mmap fails                                                                
+        die("mmap failed");                                                                                                                   
+    }                                                                                                                                         
+                                                                                                                                                                                                                                                                                          
+    close(fd); // Close the file descriptor for the shared memory object to avoid leaking it                                                                                                                               
+                                                                                                                                                                                                                                                                                          
+    init_channels(ipc_shared); // Initialize the channels in the shared memory segment                                                        
+    return ipc_shared;           
+}          
 
+
+// Function to attach to an existing shared memory segment for IPC                                                                                                                                                                                                                                                                    
+IPCShared* attach_ipc_shared() {                                                                                                                                     
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           
+    int fd = shm_open(SHM_NAME, O_RDWR, 0600); // Open the existing shared memory object                                                                                                                                                                                                                                                
+    if(fd<0) { // If the shared memory object does not exist, it indicates that the start process is not running                                                                                                                                                                                                                         
+        fprintf(stderr, "shm_open: is `./start` running?\n");                                                                                                                                                                                                                                                                            
+        die("shm_open");                                                                                                                                                                                                                                                                                                                 
+    }                                                                                                                                                                
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              
+    IPCShared*ipc_shared = mmap(NULL, sizeof(IPCShared), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0); // Map the shared memory object into the process's address space
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               
+    if(ipc_shared == MAP_FAILED) {                                                                                                                                                                                                                                                                                                       
+        die("mmap failed");                                                                                                                                                                                                                                                                                                               
+    }                                                                                                                                                                
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               
+    close(fd);                                                                                                                                                                                                                                                                                                                           
+    return ipc_shared;                                                                                                                                                                                                                                                                                                                   
+}                                                                                                                                                                    
+                                                                                                                                                                     
+                                                                                                                                                                     
+                                                                                                                                                                     
