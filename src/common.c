@@ -10,6 +10,66 @@
 #include <unistd.h>
 
 
+// Helper function for Channels array of pointers to avoid code duplication
+typedef void(*channel_fn)(Channel *ch, void *ctx);
+
+
+// Function to apply a function to all channels in the IPCShared structure
+static void for_each_channel(IPCShared *ipc_shared, channel_fn fn, void *ctx) {
+
+    if (!ipc_shared || !fn) {
+        return; // If the IPCShared pointer or function pointer is NULL, do nothing
+    }
+
+    // Create an array of pointers to all IPC Channels
+    Channel *channels[] = {
+        &ipc_shared->p1_enc1_fwd,
+        &ipc_shared->p1_enc1_bwd,
+        &ipc_shared->enc1_chan_fwd,
+        &ipc_shared->enc1_chan_bwd,
+        &ipc_shared->chan_enc2_fwd,
+        &ipc_shared->chan_enc2_bwd,
+        &ipc_shared->enc2_p2_fwd,
+        &ipc_shared->enc2_p2_bwd
+    };
+
+    // Apply the provided function to each channel in the array
+    size_t count = sizeof(channels) / sizeof(channels[0]);
+    for (size_t i = 0; i < count; i++) {
+        fn(channels[i], ctx);
+    }
+}
+
+
+// Function to wake a channel
+static void wake_channel(Channel *ch, void *ctx) {
+    (void) ctx;
+    if (!ch)
+    {
+        return; // If the channel pointer is NULL, do nothing
+    }
+    sem_post(&ch->sem_empty); // Post to the empty semaphore to unblock any waiting senders
+    sem_post(&ch->sem_full);  // Post to the full semaphore to unblock any waiting receivers
+}
+
+
+// Function to initialize a channel
+static void init_channel(Channel *ch, void *ctx) {
+    (void) ctx;
+
+    if (sem_init(&ch->sem_empty, 1, 1) < 0) { // Initialize empty semaphore to 1
+        die("sem_init failed for sem_empty");
+    }
+    if (sem_init(&ch->sem_full, 1, 0) < 0) { // Initialize full semaphore to 0
+        die("sem_init failed for sem_full");
+    }
+    if (sem_init(&ch->sem_mutex, 1, 1) < 0) { // Initialize mutex semaphore to 1
+        die("sem_init failed for sem_mutex");
+    }
+    memset(&ch->message_slot, 0, sizeof(Message)); // Clear the message slot
+}
+
+
 // Wait on a semaphore, retrying if interrupted by a signal
 void P(sem_t *semaphore) {
     while(sem_wait(semaphore) < 0) {
@@ -43,14 +103,14 @@ unsigned long hash(const char *data, size_t size) {
 // Look: Terminate flag is checked after P(empty)/P(full) so that if wake_all is called, the process can exit gracefully without getting stuck in a semaphore wait.
 int chan_send(Channel *c, IPCShared *ipc, const Message *message) {
 
-    P(&c->empty); // Wait for an empty slot in the channel
+    P(&c->sem_empty); // Wait for an empty slot in the channel
 
     if (ipc->terminate) { // Check if termination is requested
-        V(&c->empty); // Release the empty slot semaphore
+        V(&c->sem_empty); // Release the empty slot semaphore
         return -1; // Indicate termination
     }
 
-    P()(&c->sem_mutex); // Lock the channel for exclusive access
+    P(&c->sem_mutex); // Lock the channel for exclusive access
     c->message_slot = *message; // Copy the message into the channel's message slot
     V(&c->sem_mutex); // Unlock the channel
 
@@ -100,65 +160,17 @@ void ipc_destroy(IPCShared *ipc_shared) {
 
 // Function to post to all semaphores to unblock any waiting processes, allowing them to check the terminate flag and exit gracefully.
 void wake_all(IPCShared *ipc_shared) {
-
-    if (ipc_shared == NULL) {
-        return; // If the pointer is NULL, do nothing
-    }
-
-    // Create an array of pointers to all IPC Channels
-    Channel *channels[] = {
-        &ipc_shared->p1_enc1_fwd,
-        &ipc_shared->p1_enc1_bwd,
-        &ipc_shared->enc1_chan_fwd,
-        &ipc_shared->enc1_chan_bwd,
-        &ipc_shared->chan_enc2_fwd,
-        &ipc_shared->chan_enc2_bwd,
-        &ipc_shared->enc2_p2_fwd,
-        &ipc_shared->enc2_p2_bwd
-    };
-
-    for (size_t i = 0; i < sizeof(channels) / sizeof(channels[0]); i++) {
-        Channel *c = channels[i];
-        // Post to the semaphores to unblock any waiting processes;
-        sem_post(&channels[i]->sem_empty); 
-        sem_post(&channels[i]->sem_full);
-    }
+    for_each_channel(ipc_shared, wake_channel, NULL);
 }
 
 
 
 // IPC Lifecycle modeling & implementation
 static void init_channels(IPCShared * ipc_shared) {
-
-    // Initialize all semaphores for each channel
-    Channel *channels[] = {
-        &ipc_shared->p1_enc1_fwd,
-        &ipc_shared->p1_enc1_bwd,
-        &ipc_shared->enc1_chan_fwd,
-        &ipc_shared->enc1_chan_bwd,
-        &ipc_shared->chan_enc2_fwd,
-        &ipc_shared->chan_enc2_bwd,
-        &ipc_shared->enc2_p2_fwd,
-        &ipc_shared->enc2_p2_bwd
-    };
-
-    // Initialize each channel's semaphores and message slot
-    for (size_t i = 0; i < sizeof(channels) / sizeof(channels[0]); i++) {
-        Channel *c = channels[i];
-        if (sem_init(&c->sem_empty, 1, 1) < 0) { // Initialize empty semaphore to 1
-            die("sem_init failed for sem_empty");
-        }
-        if (sem_init(&c->sem_full, 1, 0) < 0) { // Initialize full semaphore to 0
-            die("sem_init failed for sem_full");
-        }
-        if (sem_init(&c->sem_mutex, 1, 1) < 0) { // Initialize mutex semaphore to 1
-            die("sem_init failed for sem_mutex");
-        }
-    }
-
-    ipc_shared->terminate = 0; // Initialize terminate flag to 0
-    ipc_shared->max_retries = 1; // Set default maximum retries
-    ipc_shared->corruption_p = 0.0; // Set default corruption probability
+    for_each_channel(ipc_shared, init_channel, NULL);
+    ipc_shared->terminate = 0;
+    ipc_shared->max_retries = 1;
+    ipc_shared->corruption_p = 0.0;
 }
 
 
