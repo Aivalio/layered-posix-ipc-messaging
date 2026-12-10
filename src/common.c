@@ -96,3 +96,70 @@ void ipc_destroy(IPCShared *ipc_shared) {
         die("shm_unlink failed"); // If unlinking fails, terminate with an error
     }
 }
+
+
+// Function to post to all semaphores to unblock any waiting processes, allowing them to check the terminate flag and exit gracefully.
+void wake_all(IPCShared *ipc_shared) {
+
+    if (ipc_shared == NULL) {
+        return; // If the pointer is NULL, do nothing
+    }
+
+    // Create an array of pointers to all IPC Channels
+    Channel *channels[] = {
+        &ipc_shared->p1_enc1_fwd,
+        &ipc_shared->p1_enc1_bwd,
+        &ipc_shared->enc1_chan_fwd,
+        &ipc_shared->enc1_chan_bwd,
+        &ipc_shared->chan_enc2_fwd,
+        &ipc_shared->chan_enc2_bwd,
+        &ipc_shared->enc2_p2_fwd,
+        &ipc_shared->enc2_p2_bwd
+    };
+
+    for (size_t i = 0; i < sizeof(channels) / sizeof(channels[0]); i++) {
+        Channel *c = channels[i];
+        // Post to the semaphores to unblock any waiting processes;
+        sem_post(&channels[i]->sem_empty); 
+        sem_post(&channels[i]->sem_full);
+    }
+}
+
+
+
+// IPC Lifecycle modeling & implementation
+static void init_channels(IPCShared * ipc_shared) {
+
+    // Initialize all semaphores for each channel
+    Channel *channels[] = {
+        &ipc_shared->p1_enc1_fwd,
+        &ipc_shared->p1_enc1_bwd,
+        &ipc_shared->enc1_chan_fwd,
+        &ipc_shared->enc1_chan_bwd,
+        &ipc_shared->chan_enc2_fwd,
+        &ipc_shared->chan_enc2_bwd,
+        &ipc_shared->enc2_p2_fwd,
+        &ipc_shared->enc2_p2_bwd
+    };
+
+    // Initialize each channel's semaphores and message slot
+    for (size_t i = 0; i < sizeof(channels) / sizeof(channels[0]); i++) {
+        Channel *c = channels[i];
+        if (sem_init(&c->sem_empty, 1, 1) < 0) { // Initialize empty semaphore to 1
+            die("sem_init failed for sem_empty");
+        }
+        if (sem_init(&c->sem_full, 1, 0) < 0) { // Initialize full semaphore to 0
+            die("sem_init failed for sem_full");
+        }
+        if (sem_init(&c->sem_mutex, 1, 1) < 0) { // Initialize mutex semaphore to 1
+            die("sem_init failed for sem_mutex");
+        }
+    }
+
+    ipc_shared->terminate = 0; // Initialize terminate flag to 0
+    ipc_shared->max_retries = 1; // Set default maximum retries
+    ipc_shared->corruption_p = 0.0; // Set default corruption probability
+}
+
+
+
